@@ -1,0 +1,388 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lantern Harbor — a trick-taking card game</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body { font-family: Georgia, "Times New Roman", serif; background: #0b2239;
+         background: radial-gradient(1200px 700px at 50% 20%, #17456e 0%, #0b2239 60%, #061626 100%);
+         color: #f3e9d2; min-height: 100vh; overflow-x: hidden; }
+  .stars { position: fixed; inset: 0; pointer-events: none; opacity: .7;
+           background-image: radial-gradient(2px 2px at 12% 18%, #ffe9a8 50%, transparent 51%),
+             radial-gradient(1.5px 1.5px at 78% 12%, #fff 50%, transparent 51%),
+             radial-gradient(2px 2px at 88% 42%, #ffe9a8 50%, transparent 51%),
+             radial-gradient(1.5px 1.5px at 30% 8%, #fff 50%, transparent 51%),
+             radial-gradient(2px 2px at 55% 30%, #ffd97a 50%, transparent 51%),
+             radial-gradient(1.5px 1.5px at 5% 55%, #fff 50%, transparent 51%); }
+  #app { position: relative; max-width: 1080px; margin: 0 auto; padding: 18px 16px 30px; }
+  h1 { font-size: 52px; letter-spacing: 2px; color: #ffd97a; text-shadow: 0 0 24px rgba(255,180,60,.55); }
+  h2 { font-size: 34px; color: #ffd97a; margin-bottom: 10px; }
+  .sub { font-size: 18px; color: #cfe3f5; margin: 8px 0 18px; line-height: 1.5; }
+  .screen { display: none; text-align: center; padding-top: 40px; }
+  .screen.on { display: block; }
+  button { font-family: inherit; font-size: 19px; padding: 12px 34px; border-radius: 999px;
+           border: 2px solid #ffd97a; background: #b3541e; color: #fff7e0; cursor: pointer;
+           box-shadow: 0 4px 18px rgba(0,0,0,.45); }
+  button:hover, button:focus { background: #cf6a2a; outline: 3px solid #ffe9a8; }
+  .rules { max-width: 640px; margin: 22px auto; text-align: left; background: rgba(6,22,38,.72);
+           border: 1px solid #2c5a85; border-radius: 14px; padding: 18px 24px; line-height: 1.65;
+           font-size: 16.5px; color: #e8f0fa; }
+  .rules b { color: #ffd97a; }
+  .lanterns { font-size: 40px; letter-spacing: 14px; margin-bottom: 6px; }
+  /* ---- table ---- */
+  #hud { display: flex; justify-content: space-between; align-items: center; gap: 10px;
+         background: rgba(6,22,38,.78); border: 1px solid #2c5a85; border-radius: 12px;
+         padding: 10px 18px; font-size: 17px; flex-wrap: wrap; }
+  #hud .who b { color: #ffd97a; font-size: 19px; }
+  .hearts { color: #ff7b7b; letter-spacing: 3px; font-size: 19px; }
+  #trumpBox { font-weight: bold; }
+  #felt { margin-top: 14px; background: radial-gradient(ellipse at center, #1d6a52 0%, #14503d 55%, #0d3a2c 100%);
+          border: 10px solid #5b3a1e; border-radius: 90px; padding: 22px 30px 26px;
+          box-shadow: inset 0 0 60px rgba(0,0,0,.55), 0 10px 30px rgba(0,0,0,.5); min-height: 560px; }
+  .handLabel { text-align: center; font-size: 16px; letter-spacing: 2px; color: #cfe8d8; margin: 4px 0 8px; }
+  .hand { display: flex; justify-content: center; gap: 8px; flex-wrap: wrap; min-height: 118px; }
+  .card { width: 78px; height: 112px; border-radius: 10px; background: linear-gradient(160deg, #fffdf4, #f1e6c8);
+          border: 2px solid #8a7a52; color: #223; position: relative; padding: 6px 8px;
+          box-shadow: 0 4px 10px rgba(0,0,0,.4); user-select: none; flex: 0 0 auto; }
+  .card .rank { font-size: 24px; font-weight: bold; line-height: 1; }
+  .card .suit { font-size: 20px; line-height: 1.1; }
+  .card .pip { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+               font-size: 46px; opacity: .92; }
+  .card .pts { position: absolute; right: 6px; bottom: 5px; font-size: 13px; font-weight: bold;
+               background: #22354a; color: #ffd97a; border-radius: 999px; padding: 1px 7px; }
+  .card .corner { position: absolute; right: 7px; bottom: 24px; transform: rotate(180deg); text-align: center; }
+  .card.back { background: repeating-linear-gradient(45deg, #7a2e1d 0 8px, #93391f 8px 16px);
+               border-color: #d9a441; color: #ffd97a; display: flex; align-items: center; justify-content: center;
+               font-size: 38px; }
+  .card.playable { cursor: pointer; transition: transform .12s; }
+  .card.playable:hover, .card.focused { transform: translateY(-14px); border-color: #ffd97a;
+               box-shadow: 0 0 0 3px #ffd97a, 0 12px 20px rgba(0,0,0,.5); }
+  .card.dim { opacity: .45; }
+  #trick { display: flex; justify-content: center; align-items: center; gap: 46px; min-height: 150px; margin: 6px 0; }
+  .slot { text-align: center; }
+  .slot .who2 { font-size: 14px; letter-spacing: 2px; color: #cfe8d8; margin-top: 6px; }
+  .emptySlot { width: 78px; height: 112px; border: 2px dashed rgba(255,255,255,.4); border-radius: 10px;
+               display: flex; align-items: center; justify-content: center; color: rgba(255,255,255,.55); font-size: 26px; }
+  #msg { text-align: center; font-size: 20px; min-height: 30px; color: #ffe9a8; margin-top: 10px;
+         text-shadow: 0 1px 4px rgba(0,0,0,.6); }
+  #keys { text-align: center; color: #9fc3e0; font-size: 14.5px; margin-top: 8px; }
+  .bigEmoji { font-size: 84px; margin: 10px 0; }
+  @media (prefers-reduced-motion: reduce) { .card.playable { transition: none; } }
+  @media (max-width: 760px) { h1 { font-size: 38px; } .card { width: 62px; height: 92px; }
+    .card .pip { font-size: 34px; } #felt { border-radius: 44px; padding: 16px 10px; } }
+</style>
+</head>
+<body>
+<div class="stars"></div>
+<div id="app">
+
+  <!-- TITLE -->
+  <section id="titleScreen" class="screen on">
+    <div class="lanterns">🏮 ⚓ 🏮</div>
+    <h1>Lantern Harbor</h1>
+    <p class="sub">A trick-taking card duel against the Harbor Keeper.<br>
+       Light more lanterns than he does — three rounds take the harbor.</p>
+    <button id="startBtn">▶&nbsp; Start the match</button>
+    <div class="rules">
+      <b>How to play</b><br>
+      • 32-card deck: four harbor suits — <b>✹ Lanterns</b>, <b>⚓ Anchors</b>, <b>∿ Waves</b>, <b>◎ Shells</b> — ranks 7 to Ace. You each get 8 cards; one suit is <b>trump</b> each round (shown on the table).<br>
+      • The leader plays a card; the other <b>must follow suit</b> if they can. Highest card of the led suit wins the trick — unless a trump is played, which beats everything. The trick winner leads next.<br>
+      • Tricks score the points printed on the cards: <b>Ace 11 · Ten 10 · King 4 · Queen 3 · Jack 2</b> (7/8/9 are worth 0). 120 points per round; score <b>61+</b> to win the round (60–60 is a draw).<br>
+      • Win a round and the Keeper loses a heart ❤; lose and you do. First to take <b>all 3 hearts</b> wins the match.<br>
+      • <b>Mouse:</b> click a glowing card. <b>Keyboard:</b> ←/→ or 1–8 to choose, Enter/Space to play.
+    </div>
+  </section>
+
+  <!-- TABLE -->
+  <section id="tableScreen" class="screen" style="padding-top:6px">
+    <div id="hud">
+      <span class="who">🏮 <b>You</b> <span class="hearts" id="pHearts"></span><br>Score <b id="pScore">0</b> · Tricks <span id="pTricks">0</span></span>
+      <span id="trumpBox"></span>
+      <span class="who" style="text-align:right">⚓ <b>Harbor Keeper</b> <span class="hearts" id="aHearts"></span><br>Score <b id="aScore">0</b> · Tricks <span id="aTricks">0</span></span>
+    </div>
+    <div id="felt">
+      <div class="handLabel">HARBOR KEEPER</div>
+      <div class="hand" id="aiHand"></div>
+      <div id="trick">
+        <div class="slot"><div id="aiSlot"></div><div class="who2">KEEPER</div></div>
+        <div class="slot"><div id="pSlot"></div><div class="who2">YOU</div></div>
+      </div>
+      <div class="handLabel">YOUR HAND — click a glowing card, or use ← → + Enter</div>
+      <div class="hand" id="pHand"></div>
+      <div id="msg" role="status" aria-live="polite"></div>
+    </div>
+    <div id="keys">Round <span id="roundNo">1</span> · First to 61 points takes the round · Trump beats the led suit · You must follow suit if you can</div>
+  </section>
+
+  <!-- ROUND END -->
+  <section id="roundScreen" class="screen">
+    <div class="bigEmoji" id="roundEmoji">🏮</div>
+    <h2 id="roundTitle"></h2>
+    <p class="sub" id="roundText"></p>
+    <button id="nextBtn">Next round ▶</button>
+  </section>
+
+  <!-- WIN -->
+  <section id="winScreen" class="screen">
+    <div class="bigEmoji">🏆🏮🎉</div>
+    <h2>You light the harbor!</h2>
+    <p class="sub" id="winText"></p>
+    <button id="winAgainBtn">▶&nbsp; Play again</button>
+  </section>
+
+  <!-- LOSS -->
+  <section id="lossScreen" class="screen">
+    <div class="bigEmoji">🌊⚓🌑</div>
+    <h2>The harbor goes dark…</h2>
+    <p class="sub" id="lossText"></p>
+    <button id="lossAgainBtn">▶&nbsp; Try again</button>
+  </section>
+</div>
+
+<script>
+"use strict";
+const SUITS = [
+  { id: "lantern", name: "Lanterns", icon: "✹", color: "#b3541e" },
+  { id: "anchor",  name: "Anchors",  icon: "⚓", color: "#14505c" },
+  { id: "wave",    name: "Waves",    icon: "∿", color: "#1d4e9e" },
+  { id: "shell",   name: "Shells",   icon: "◎", color: "#9e2a5c" }
+];
+const RANKS = ["7","8","9","J","Q","K","10","A"];           // low -> high
+const POINTS = { "7":0, "8":0, "9":0, "J":2, "Q":3, "K":4, "10":10, "A":11 };
+const $ = id => document.getElementById(id);
+const suitOf = id => SUITS.find(s => s.id === id);
+
+let pHand = [], aHand = [], trump = null, leader = "player";
+let trick = { player: null, ai: null };
+let pScore = 0, aScore = 0, pTricks = 0, aTricks = 0;
+let pHearts = 3, aHearts = 3, roundNo = 1, busy = false, focusIdx = 0, matchLog = [];
+
+function show(id) {
+  document.querySelectorAll(".screen").forEach(s => s.classList.toggle("on", s.id === id));
+}
+function shuffle(a) {
+  for (let i = a.length - 1; i > 0; i--) {
+    const j = Math.floor(Math.random() * (i + 1));
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function sortHand(h) {
+  const order = {}; SUITS.forEach((s, i) => order[s.id] = i);
+  h.sort((x, y) => order[x.suit] - order[y.suit] || RANKS.indexOf(y.rank) - RANKS.indexOf(x.rank));
+}
+function legalCards(hand, ledSuit) {
+  if (!ledSuit) return hand.slice();
+  const follow = hand.filter(c => c.suit === ledSuit);
+  return follow.length ? follow : hand.slice();
+}
+function beats(card, led) {  // does `card` (played second) beat the led card?
+  if (card.suit === led.suit) return RANKS.indexOf(card.rank) > RANKS.indexOf(led.rank);
+  return card.suit === trump;
+}
+function cardHTML(c) {
+  const s = suitOf(c.suit);
+  return '<div class="rank" style="color:' + s.color + '">' + c.rank + '</div>' +
+         '<div class="suit" style="color:' + s.color + '">' + s.icon + '</div>' +
+         '<div class="pip" style="color:' + s.color + '">' + s.icon + '</div>' +
+         '<div class="corner"><div class="rank" style="color:' + s.color + '">' + c.rank + '</div>' +
+         '<div class="suit" style="color:' + s.color + '">' + s.icon + '</div></div>' +
+         (POINTS[c.rank] ? '<div class="pts">' + POINTS[c.rank] + ' pts</div>' : '');
+}
+function hearts(n) { return "❤".repeat(Math.max(0, n)) + "♡".repeat(Math.max(0, 3 - n)); }
+
+function render(msg) {
+  $("pHearts").textContent = hearts(pHearts);
+  $("aHearts").textContent = hearts(aHearts);
+  $("pScore").textContent = pScore; $("aScore").textContent = aScore;
+  $("pTricks").textContent = pTricks; $("aTricks").textContent = aTricks;
+  $("roundNo").textContent = roundNo;
+  const t = suitOf(trump);
+  $("trumpBox").innerHTML = 'Trump: <span style="color:' + t.color + ';background:#f3e9d2;border-radius:8px;padding:2px 10px">' +
+                             t.icon + " " + t.name + "</span>";
+  $("aiHand").innerHTML = aHand.map(() => '<div class="card back">🏮</div>').join("");
+  const ledSuit = trick.ai && !trick.player ? trick.ai.suit : (trick.player && !trick.ai ? trick.player.suit : null);
+  const myTurn = !busy && !trick.player && (leader === "player" || !!trick.ai);
+  const legal = myTurn ? legalCards(pHand, trick.ai ? trick.ai.suit : null) : [];
+  $("pHand").innerHTML = "";
+  pHand.forEach((c, i) => {
+    const d = document.createElement("div");
+    const ok = legal.includes(c);
+    d.className = "card" + (ok ? " playable" : " dim") + (ok && i === focusIdx ? " focused" : "");
+    d.innerHTML = cardHTML(c);
+    d.title = c.rank + " of " + suitOf(c.suit).name + (POINTS[c.rank] ? " (" + POINTS[c.rank] + " pts)" : "");
+    d.setAttribute("aria-label", d.title + (c.suit === trump ? ", trump" : "") +
+                   (ok ? ", playable" : ", not playable now"));
+    if (ok) {
+      d.setAttribute("role", "button"); d.tabIndex = 0;
+      d.addEventListener("click", () => playPlayer(i));
+      d.addEventListener("keydown", ev => {
+        if (ev.key === "Enter" || ev.key === " ") { ev.preventDefault(); playPlayer(i); }
+      });
+    } else { d.setAttribute("aria-disabled", "true"); }
+    $("pHand").appendChild(d);
+  });
+  $("pSlot").innerHTML = trick.player ? '<div class="card">' + cardHTML(trick.player) + "</div>"
+                                      : '<div class="emptySlot">·</div>';
+  $("aiSlot").innerHTML = trick.ai ? '<div class="card">' + cardHTML(trick.ai) + "</div>"
+                                   : '<div class="emptySlot">·</div>';
+  if (msg !== undefined) $("msg").textContent = msg;
+}
+
+function startMatch() {
+  pHearts = 3; aHearts = 3; roundNo = 1; matchLog = []; leader = "player";
+  startRound();
+}
+function startRound() {
+  const deck = shuffle(SUITS.flatMap(s => RANKS.map(r => ({ suit: s.id, rank: r }))));
+  pHand = deck.slice(0, 8); aHand = deck.slice(8, 16);
+  trump = deck[16].suit;
+  sortHand(pHand); sortHand(aHand);
+  trick = { player: null, ai: null };
+  pScore = 0; aScore = 0; pTricks = 0; aTricks = 0; busy = false; focusIdx = 0;
+  show("tableScreen");
+  if (leader === "ai") {
+    render("The Keeper leads this round…");
+    busy = true; setTimeout(aiLead, 800);
+  } else {
+    render("Your lead — play any card. Trump is " + suitOf(trump).name + ".");
+  }
+}
+function aiChoose() {
+  // Simple, fair AI: when following, win as cheaply as possible (but don't
+  // waste a trump on a worthless trick); otherwise shed the cheapest card.
+  // When leading, lead a strong non-trump card to hunt points.
+  if (trick.player) {
+    const legal = legalCards(aHand, trick.player.suit);
+    const ledPts = POINTS[trick.player.rank];
+    const winners = legal.filter(c => beats(c, trick.player))
+                         .sort((x, y) => (POINTS[x.rank] - POINTS[y.rank]) ||
+                                         (RANKS.indexOf(x.rank) - RANKS.indexOf(y.rank)));
+    const cheapWin = winners.find(c => c.suit !== trump || ledPts >= 3 || aHand.length <= 2);
+    if (cheapWin) return cheapWin;
+    return legal.slice().sort((x, y) => (POINTS[x.rank] - POINTS[y.rank]) ||
+                                        ((x.suit === trump) - (y.suit === trump)) ||
+                                        (RANKS.indexOf(x.rank) - RANKS.indexOf(y.rank)))[0];
+  }
+  const nonTrump = aHand.filter(c => c.suit !== trump);
+  const pool = nonTrump.length ? nonTrump : aHand;
+  // Lead a non-trump Ace to bank points while it still controls its suit;
+  // otherwise probe low instead of feeding a King/Queen/Ten into the
+  // player's Ace, and keep trump for winning tricks, not opening them.
+  const ace = pool.find(c => c.rank === "A");
+  if (ace) return ace;
+  return pool.slice().sort((x, y) => (POINTS[x.rank] - POINTS[y.rank]) ||
+                                     (RANKS.indexOf(x.rank) - RANKS.indexOf(y.rank)))[0];
+}
+function aiLead() {
+  const c = aiChoose();
+  aHand.splice(aHand.indexOf(c), 1);
+  trick.ai = c; busy = false; focusIdx = firstLegalIdx();
+  render("Keeper leads the " + c.rank + " of " + suitOf(c.suit).name + " — follow suit if you can.");
+}
+function firstLegalIdx() {
+  const legal = legalCards(pHand, trick.ai ? trick.ai.suit : null);
+  const i = pHand.findIndex(c => legal.includes(c));
+  return i < 0 ? 0 : i;
+}
+function playPlayer(i) {
+  if (busy || trick.player) return;
+  const legal = legalCards(pHand, trick.ai ? trick.ai.suit : null);
+  const c = pHand[i];
+  if (!legal.includes(c)) { render("You must follow suit — play a " + suitOf(trick.ai.suit).name + " card."); return; }
+  pHand.splice(i, 1);
+  trick.player = c;
+  if (trick.ai) { busy = true; render(""); setTimeout(resolveTrick, 750); }
+  else {
+    busy = true; render("Keeper is thinking…");
+    setTimeout(() => {
+      const a = aiChoose();
+      aHand.splice(aHand.indexOf(a), 1);
+      trick.ai = a; render("");
+      setTimeout(resolveTrick, 750);
+    }, 650);
+  }
+}
+function resolveTrick() {
+  const ledByPlayer = leader === "player";
+  const led = ledByPlayer ? trick.player : trick.ai;
+  const second = ledByPlayer ? trick.ai : trick.player;
+  const secondWins = beats(second, led);
+  const winner = secondWins ? (ledByPlayer ? "ai" : "player") : leader;
+  const pts = POINTS[trick.player.rank] + POINTS[trick.ai.rank];
+  if (winner === "player") { pScore += pts; pTricks++; } else { aScore += pts; aTricks++; }
+  leader = winner;
+  trick = { player: null, ai: null };
+  busy = false; focusIdx = 0;
+  if (!pHand.length && !aHand.length) { endRound(); return; }
+  if (leader === "ai") {
+    render("Keeper takes the trick (+" + pts + " pts) and leads…");
+    busy = true; setTimeout(aiLead, 900);
+  } else {
+    focusIdx = firstLegalIdx();
+    render("You take the trick (+" + pts + " pts) — your lead.");
+  }
+}
+function endRound() {
+  let title, text, emoji;
+  if (pScore > 60) {
+    aHearts--; emoji = "🏮";
+    title = "Round " + roundNo + " — you win " + pScore + " : " + aScore + "!";
+    text = "Your lanterns outshine the Keeper's. He loses a heart (" + hearts(aHearts) + ").";
+  } else if (aScore > 60) {
+    pHearts--; emoji = "🌊";
+    title = "Round " + roundNo + " — Keeper wins " + aScore + " : " + pScore + ".";
+    text = "The tide takes this one. You lose a heart (" + hearts(pHearts) + ").";
+  } else {
+    emoji = "⚖️";
+    title = "Round " + roundNo + " — a 60 : 60 draw.";
+    text = "Dead even. No hearts lost; the round is replayed.";
+  }
+  matchLog.push("Round " + roundNo + ": you " + pScore + " – " + aScore + " Keeper");
+  render("");
+  if (aHearts <= 0) {
+    $("winText").innerHTML = "The Keeper's last heart is gone — every lantern in the harbor burns for you.<br>" +
+                             matchLog.join("<br>");
+    show("winScreen"); $("winAgainBtn").focus(); return;
+  }
+  if (pHearts <= 0) {
+    $("lossText").innerHTML = "Your last heart fades and the Keeper douses the lamps… this time.<br>" +
+                              matchLog.join("<br>");
+    show("lossScreen"); $("lossAgainBtn").focus(); return;
+  }
+  if (pScore !== 60) roundNo++;
+  leader = leader === "player" ? "ai" : "player";  // alternate the opening lead
+  $("roundEmoji").textContent = emoji;
+  $("roundTitle").textContent = title;
+  $("roundText").innerHTML = text + "<br>Hearts — You " + hearts(pHearts) + " · Keeper " + hearts(aHearts);
+  show("roundScreen"); $("nextBtn").focus();
+}
+
+$("startBtn").addEventListener("click", startMatch);
+$("nextBtn").addEventListener("click", startRound);
+$("winAgainBtn").addEventListener("click", startMatch);
+$("lossAgainBtn").addEventListener("click", startMatch);
+document.addEventListener("keydown", e => {
+  if (!$("tableScreen").classList.contains("on") || busy || trick.player) return;
+  const legalIdx = pHand.map((c, i) => i)
+    .filter(i => legalCards(pHand, trick.ai ? trick.ai.suit : null).includes(pHand[i]));
+  if (!legalIdx.length) return;
+  if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+    const dir = e.key === "ArrowRight" ? 1 : -1;
+    let pos = legalIdx.indexOf(focusIdx);
+    pos = pos < 0 ? 0 : (pos + dir + legalIdx.length) % legalIdx.length;
+    focusIdx = legalIdx[pos]; render(); e.preventDefault();
+  } else if (/^[1-8]$/.test(e.key)) {
+    const i = Number(e.key) - 1;
+    if (legalIdx.includes(i)) { focusIdx = i; render(); }
+  } else if (e.key === "Enter" || e.key === " ") {
+    if (legalIdx.includes(focusIdx)) playPlayer(focusIdx);
+    e.preventDefault();
+  }
+});
+$("startBtn").focus();
+</script>
+</body>
+</html>
